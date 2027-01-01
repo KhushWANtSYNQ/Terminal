@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Terminal</title>
+<style>
+  :root { color-scheme: dark; --green: #7cffb2; --bg: #050a08; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: grid; place-items: center;
+    padding: 24px; background: radial-gradient(ellipse at 50% 45%, #10251b 0%, #07110c 42%, #020403 100%);
+    color: var(--green); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  .terminal {
+    width: min(920px, 100%); min-height: 540px; overflow: hidden; position: relative;
+    border: 1px solid #286344; border-radius: 15px;
+    background: linear-gradient(145deg, rgba(7,18,12,.97), rgba(2,8,5,.98));
+    box-shadow: 0 0 25px #36ff8b18, 0 0 90px #20ff7810, inset 0 0 45px #1cff6810;
+  }
+  .topbar { height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 17px; border-bottom: 1px solid #1a3b29; background: #0b1710; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #315c42; }
+  .dot:first-child { background: #ff6d68; } .dot:nth-child(2) { background: #f3c969; } .dot:nth-child(3) { background: #6fe39a; }
+  .top-title { margin-left: 9px; color: #719b80; font-size: 18px; letter-spacing: .13em; }
+  .screen { padding: clamp(22px, 5vw, 46px); }
+  .welcome { color: #56896a; font-size: 12px; letter-spacing: .16em; margin-bottom: 20px; }
+  .prompt { color: #6aff9f; font-size: 28px; margin-bottom: 12px; text-shadow: 0 0 12px #39ff8a77; }
+  .output { height: 355px; overflow-y: auto; overflow-x: hidden; white-space: pre-wrap; overflow-wrap: anywhere; font-size: clamp(24px, 5vw, 12px); line-height: 1.5; letter-spacing: .050em; scrollbar-color: #50ffa2 transparent; scrollbar-width: thin; }
+  .line-number { display: inline-block; min-width: 3.2em; margin-right: 8px; color: #42634d; font-size: .72em; text-align: right; user-select: none; }
+  .box-cursor { display: inline-block; width: .65em; height: 1em; margin-left: 2px; vertical-align: -.14em; background: #7cffb2; box-shadow: 0 0 8px #39ff8a88; animation: boxBlink 1s steps(1, end) infinite; }
+  @keyframes boxBlink { 50% { opacity: 0; } }
+  .char { display: inline-block; color: #d7ffe5; text-shadow: 0 0 8px #7cffb2, 0 0 20px #39ff8a, 0 0 42px #22ff83, 0 0 68px #00ff80; }
+  .char.pop { animation: popGlow .52s cubic-bezier(.16,.9,.25,1) both; }
+  @keyframes popGlow {
+    0% { opacity: .25; transform: translateY(22px) scale(.2); filter: blur(10px); text-shadow: 0 0 12px #7cffb2, 0 0 30px #39ff8a; }
+    48% { opacity: 1; transform: translateY(-7px) scale(1.65); filter: blur(0); text-shadow: 0 0 12px #fff, 0 0 30px #7cffb2, 0 0 65px #39ff8a, 0 0 95px #00ff80; }
+    100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+  }
+  .input-line { display: flex; align-items: center; gap: 12px; border-top: 1px solid #173c28; padding-top: 19px; }
+  .chevron { font-size: 25px; color: #7cffb2; text-shadow: 0 0 12px #40ff91; }
+  #command { flex: 1; min-width: 0; max-height: 120px; overflow-y: auto; resize: none; border: 0; outline: 0; background: transparent; color: #b9ffd2; caret-color: #7cffb2; font: inherit; font-size: 19px; line-height: 1.25; }
+  #command::placeholder { color: #42634d; }
+  .hint { color: #42634d; font-size: 18px; margin-top: 18px; }
+  .file-controls { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+  .file-name { flex: 1; min-width: 0; color: #000000; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .browse-button, .play-button { border: 1px solid #000000; border-radius: 7px; background: #0b1710; color: #000000; padding: 8px 12px; cursor: pointer; font: inherit; font-size: 14px; }
+  .browse-button:hover, .play-button:hover:not(:disabled) { border-color: #000000; box-shadow: 0 0 12px #39ff8a33; }
+  .play-button:disabled { color: #000201; border-color: #173c28; cursor: not-allowed; }
+  #textFile { display: none; }
+  .scanlines { pointer-events: none; position: absolute; inset: 48px 0 0; opacity: .13; background: repeating-linear-gradient(transparent 0 3px, #000 4px); }
+  @media (prefers-reduced-motion: reduce) { .char, .box-cursor { animation: none; } }
+</style>
+</head>
+<body>
+  <main class="terminal" aria-label="Animated glow terminal">
+    <header class="topbar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="top-title">SYNQ //CONSOLE</span></header>
+    <section class="screen">
+      <div class="welcome">SYSTEM ONLINE · READY FOR INPUT</div>
+      <div class="prompt">KhushWANt@SYNQ:~$</div>
+      <div class="output" id="output" aria-live="polite"><span class="box-cursor" id="boxCursor" aria-hidden="true"></span></div>
+      <form class="input-line" id="terminalForm">
+        <label class="chevron" for="command">❯</label>
+        <textarea id="command" rows="1" autocomplete="off" spellcheck="false" autofocus placeholder="Type here ..."></textarea>
+      </form>
+      <div class="hint">TYPE .&nbsp;&nbsp; ENTER · NEW LINE &nbsp;&nbsp;</div>
+      <div class="file-controls">
+        <span class="file-name" id="fileName">NO .TXT FILE LOADED</span>
+        <button class="browse-button" id="browseButton" type="button"> <\> </button>
+        <button class="play-button" id="playButton" type="button" disabled>prompt</button>
+        <input id="textFile" type="file" accept=".txt,text/plain" />
+      </div>
+    </section>
+    <div class="scanlines"></div>
+  </main>
+<script>
+  const form = document.getElementById('terminalForm');
+  const input = document.getElementById('command');
+  const output = document.getElementById('output');
+  const boxCursor = document.getElementById('boxCursor');
+  let liveLine = null;
+  let renderedText = '';
+  let liveLineNumber = 0;
+
+  function placeBoxCursor(parent) {
+    parent.appendChild(boxCursor);
+  }
+
+  function makeLineNumber(number) {
+    const span = document.createElement('span');
+    span.className = 'line-number';
+    span.textContent = String(number).padStart(2, '0');
+    return span;
+  }
+
+  function resizeCommandInput() {
+    input.style.height = 'auto';
+    input.style.height = `${Math.min(input.scrollHeight, 120)}px`;
+  }
+
+  function makeCharacter(character, shouldPop = true) {
+    const span = document.createElement('span');
+    span.className = shouldPop ? 'char pop' : 'char';
+    span.textContent = character === ' ' ? '\u00a0' : character;
+    if (shouldPop) span.addEventListener('animationend', () => span.classList.remove('pop'), { once: true });
+    return span;
+  }
+
+  function syncLiveTyping() {
+    const value = input.value;
+    if (!liveLine) {
+      liveLineNumber += 1;
+      liveLine = document.createElement('div');
+      liveLine.style.marginBottom = '12px';
+      liveLine.appendChild(makeLineNumber(liveLineNumber));
+      output.appendChild(liveLine);
+    }
+    let prefixLength = 0;
+    while (prefixLength < value.length && prefixLength < renderedText.length && value[prefixLength] === renderedText[prefixLength]) prefixLength++;
+    if (value.length < renderedText.length || prefixLength < renderedText.length) {
+      liveLine.replaceChildren();
+      liveLine.appendChild(makeLineNumber(liveLineNumber));
+      [...value.slice(0, prefixLength)].forEach(ch => liveLine.appendChild(makeCharacter(ch, false)));
+      [...value.slice(prefixLength)].forEach(ch => liveLine.appendChild(makeCharacter(ch, true)));
+    } else {
+      [...value.slice(renderedText.length)].forEach(ch => liveLine.appendChild(makeCharacter(ch, true)));
+    }
+    placeBoxCursor(liveLine);
+    renderedText = value;
+    output.scrollTop = output.scrollHeight;
+  }
+
+  input.addEventListener('input', () => {
+    syncLiveTyping();
+    resizeCommandInput();
+  });
+
+  const keySound = new Audio('key.wav');
+  const specialSound = new Audio('spl.wav');
+  const enterSound = new Audio('enter.wav');
+  const textFile = document.getElementById('textFile');
+  const browseButton = document.getElementById('browseButton');
+  const playButton = document.getElementById('playButton');
+  const fileName = document.getElementById('fileName');
+  let playbackText = '';
+  let playbackTimer = null;
+  let playbackIndex = 0;
+  let playbackLine = null;
+
+  browseButton.addEventListener('click', () => textFile.click());
+
+  textFile.addEventListener('change', async () => {
+    const file = textFile.files[0];
+    if (!file) return;
+
+    try {
+      playbackText = (await file.text()).replace(/\r\n?/g, '\n');
+      fileName.textContent = file.name.toUpperCase();
+      playButton.disabled = false;
+    } catch (_error) {
+      playbackText = '';
+      fileName.textContent = 'UNABLE TO READ FILE';
+      playButton.disabled = true;
+    }
+  });
+
+  function stopPlayback() {
+    if (playbackTimer !== null) {
+      clearTimeout(playbackTimer);
+      playbackTimer = null;
+    }
+    playbackIndex = 0;
+    playbackLine = null;
+    playButton.textContent = 'Play';
+  }
+
+  function playLoadedText() {
+    if (playbackTimer !== null) {
+      stopPlayback();
+      return;
+    }
+
+    if (!playbackText) return;
+
+    output.replaceChildren();
+    let playbackLineNumber = 1;
+    playbackLine = document.createElement('div');
+    playbackLine.appendChild(makeLineNumber(playbackLineNumber));
+    output.appendChild(playbackLine);
+    placeBoxCursor(playbackLine);
+    playbackIndex = 0;
+    input.value = '';
+    resizeCommandInput();
+    playButton.textContent = 'Stop';
+
+    function typeNextCharacter() {
+      if (playbackIndex >= playbackText.length) {
+        playbackTimer = null;
+        playbackLine = null;
+        input.value = '';
+        resizeCommandInput();
+        liveLine = null;
+        renderedText = '';
+        liveLineNumber = playbackLineNumber;
+        playButton.textContent = 'Play';
+        return;
+      }
+
+      const character = playbackText[playbackIndex++];
+      if (character === '\n') {
+        input.value = '';
+        resizeCommandInput();
+        playbackLineNumber += 1;
+        playbackLine = document.createElement('div');
+        playbackLine.style.minHeight = '1.5em';
+        playbackLine.appendChild(makeLineNumber(playbackLineNumber));
+        output.appendChild(playbackLine);
+        placeBoxCursor(playbackLine);
+        enterSound.pause();
+        enterSound.currentTime = 0;
+        enterSound.play().catch(() => {});
+      } else {
+        input.value += character;
+        resizeCommandInput();
+        input.scrollTop = input.scrollHeight;
+        playbackLine.appendChild(makeCharacter(character, true));
+        placeBoxCursor(playbackLine);
+        const isAlphanumeric = /^[a-z0-9]$/i.test(character);
+        const sound = isAlphanumeric ? keySound : specialSound;
+        sound.pause();
+        sound.currentTime = 0;
+        sound.play().catch(() => {});
+      }
+
+      output.scrollTop = output.scrollHeight;
+      playbackTimer = setTimeout(typeNextCharacter, 50 + Math.random() * 150);
+    }
+
+    typeNextCharacter();
+  }
+
+  playButton.addEventListener('click', playLoadedText);
+
+  function playKeySound(event) {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+
+    if (event.key === 'Enter') {
+      enterSound.pause();
+      enterSound.currentTime = 0;
+      enterSound.play().catch(() => {});
+      return;
+    }
+
+    const isAlphanumeric = /^[a-z0-9]$/i.test(event.key);
+    const sound = isAlphanumeric ? keySound : specialSound;
+    sound.pause();
+    sound.currentTime = 0;
+    sound.play().catch(() => {});
+  }
+
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    if (input.value.length) {
+      const command = input.value.trim().toLowerCase();
+      if (command === 'play' || command === 'play txt') {
+        playLoadedText();
+      } else if (command === 'stop' || command === 'stop txt') {
+        stopPlayback();
+      }
+      liveLine = null;
+      renderedText = '';
+      input.value = '';
+    }
+  });
+  input.addEventListener('keydown', event => {
+    playKeySound(event);
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      form.requestSubmit();
+      return;
+    }
+    if (event.key === 'Escape') {
+      output.replaceChildren();
+      placeBoxCursor(output);
+      liveLine = null;
+      renderedText = '';
+      input.value = '';
+      liveLineNumber = 0;
+      resizeCommandInput();
+    }
+  });
+  document.querySelector('.terminal').addEventListener('click', () => input.focus());
+</script>
+</body>
+</html>
